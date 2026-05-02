@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Banan.com</title>
+
+<style>
+body {
+  font-family: Arial;
+  margin: 0;
+  background: linear-gradient(135deg, #1e3c72, #2a5298);
+}
+
+nav {
+  background:#0f2a5a;
+  padding:10px;
+  display:flex;
+  justify-content:center;
+  gap:20px;
+}
+
+button {
+  padding:8px 12px;
+  border:none;
+  border-radius:8px;
+  background:#2a5298;
+  color:white;
+  cursor:pointer;
+  transition:0.2s;
+}
+
+button:hover {
+  background:#1e3c72;
+  transform:scale(1.05);
+}
+
+.container { width: 500px; margin:auto; }
+
+.card {
+  background:white;
+  padding:15px;
+  margin-top:15px;
+  border-radius:10px;
+}
+
+.hidden { display:none; }
+
+.avatar {
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  cursor:pointer;
+}
+
+.post-img {
+  width:100%;
+  margin-top:10px;
+  border-radius:10px;
+}
+
+.row {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+
+/* файл */
+.file-input {
+  background:#2a5298;
+  color:white;
+  padding:4px 8px;
+  border-radius:6px;
+  cursor:pointer;
+  font-size:12px;
+}
+input[type="file"] { display:none; }
+
+input {
+  padding:8px;
+  border-radius:6px;
+  border:1px solid #ccc;
+  margin-top:5px;
+}
+
+/* профиль */
+.profile-controls {
+  display:flex;
+  gap:10px;
+  align-items:center;
+  margin-bottom:10px;
+}
+</style>
+</head>
+
+<body>
+
+<nav id="nav" class="hidden">
+<button onclick="show('feed')">Главная</button>
+<button onclick="show('search')">Поиск</button>
+<button onclick="show('profile')">Профиль</button>
+<button onclick="logout()">Выйти</button>
+</nav>
+
+<div class="container">
+
+<div id="auth" class="card">
+<h2>Вход / Регистрация</h2>
+<input id="login" placeholder="логин"><br>
+<input id="password" type="password" placeholder="пароль"><br><br>
+<button onclick="loginUser()">Войти</button>
+<button onclick="register()">Регистрация</button>
+<p id="msg"></p>
+</div>
+
+<div id="app" class="hidden">
+
+<!-- FEED -->
+<div id="feed" class="card">
+<h3>Лента</h3>
+
+<input id="postText" placeholder="Текст поста"><br><br>
+
+<label class="file-input">
+📎 Прикрепить фотографию
+<input type="file" id="postImage">
+</label>
+
+<br><br>
+
+<button onclick="addPost()">Пост</button>
+
+<div id="posts"></div>
+</div>
+
+<!-- SEARCH -->
+<div id="search" class="card hidden">
+<input id="searchInput">
+<button onclick="searchUsers()">Найти</button>
+<div id="searchResult"></div>
+</div>
+
+<!-- PROFILE -->
+<div id="profile" class="card hidden">
+
+<div id="profileControls" class="profile-controls">
+<label class="file-input">
+Сменить аватарку
+<input type="file" id="newAvatar">
+</label>
+<button onclick="changeAvatar()">Сохранить</button>
+</div>
+
+<div id="profileInfo"></div>
+<div id="viewProfile"></div>
+
+</div>
+
+</div>
+</div>
+
+<script>
+
+let users = JSON.parse(localStorage.getItem("users")) || {};
+let posts = JSON.parse(localStorage.getItem("posts")) || [];
+let currentUser = localStorage.getItem("currentUser") || null;
+
+function save(){
+localStorage.setItem("users", JSON.stringify(users));
+localStorage.setItem("posts", JSON.stringify(posts));
+localStorage.setItem("currentUser", currentUser);
+}
+
+window.onload = ()=>{
+if(currentUser && users[currentUser]){
+auth.classList.add("hidden");
+app.classList.remove("hidden");
+nav.classList.remove("hidden");
+render();
+}
+};
+
+/* AUTH */
+
+function register(){
+let l = login.value.toLowerCase();
+let p = password.value;
+
+if(!l||!p) return msg("введи данные");
+if(users[l]) return msg("уже есть");
+
+users[l]={password:p,avatar:"",followers:[]};
+save();
+msg("аккаунт создан");
+}
+
+function loginUser(){
+let l = login.value.toLowerCase();
+let p = password.value;
+
+if(!users[l]) return msg("нет такого");
+if(users[l].password!==p) return msg("пароль неверный");
+
+currentUser=l;
+save();
+
+auth.classList.add("hidden");
+app.classList.remove("hidden");
+nav.classList.remove("hidden");
+
+render();
+}
+
+function logout(){
+currentUser=null;
+localStorage.removeItem("currentUser");
+app.classList.add("hidden");
+auth.classList.remove("hidden");
+nav.classList.add("hidden");
+}
+
+/* AVATAR */
+
+function changeAvatar(){
+let file = newAvatar.files[0];
+if(!file) return;
+
+let r = new FileReader();
+r.onload=e=>{
+users[currentUser].avatar=e.target.result;
+save();
+render();
+};
+r.readAsDataURL(file);
+}
+
+/* POSTS */
+
+function addPost(){
+let text = postText.value;
+let file = postImage.files[0];
+
+if(!text && !file) return;
+
+let create=(img="")=>{
+posts.push({
+user:currentUser,
+text,
+image:img,
+likes:0,
+dislikes:0,
+likedBy:[],
+dislikedBy:[],
+comments:[]
+});
+postText.value="";
+save();
+render();
+};
+
+if(!file){ create(); return; }
+
+let r = new FileReader();
+r.onload=e=>create(e.target.result);
+r.readAsDataURL(file);
+}
+
+function deletePost(i){
+posts.splice(i,1);
+save();
+render();
+}
+
+/* COMMENTS */
+
+function addComment(i){
+let input = document.getElementById("c"+i);
+let text = input.value.trim();
+
+if(!text) return;
+
+posts[i].comments.push({user: currentUser,text});
+input.value="";
+save();
+render();
+}
+
+/* LIKE */
+
+function likePost(i){
+let p = posts[i];
+
+if(p.likedBy.includes(currentUser)){
+p.likedBy = p.likedBy.filter(u=>u!==currentUser);
+p.likes--;
+}else{
+p.likedBy.push(currentUser);
+p.likes++;
+
+if(p.dislikedBy.includes(currentUser)){
+p.dislikedBy = p.dislikedBy.filter(u=>u!==currentUser);
+p.dislikes--;
+}
+}
+
+save();
+render();
+}
+
+function dislikePost(i){
+let p = posts[i];
+
+if(p.dislikedBy.includes(currentUser)){
+p.dislikedBy = p.dislikedBy.filter(u=>u!==currentUser);
+p.dislikes--;
+}else{
+p.dislikedBy.push(currentUser);
+p.dislikes++;
+
+if(p.likedBy.includes(currentUser)){
+p.likedBy = p.likedBy.filter(u=>u!==currentUser);
+p.likes--;
+}
+}
+
+save();
+render();
+}
+
+/* FOLLOW */
+
+function follow(user){
+let f = users[user].followers;
+
+if(f.includes(currentUser)){
+users[user].followers=f.filter(x=>x!==currentUser);
+}else{
+f.push(currentUser);
+}
+
+save();
+render();
+}
+
+/* PROFILE */
+
+function openProfile(user){
+
+// 🔥 скрытие кнопок если не свой профиль
+document.getElementById("profileControls").style.display =
+(user===currentUser) ? "flex" : "none";
+
+let userPosts = posts.filter(p=>p.user===user);
+
+viewProfile.innerHTML=`
+<div class="card">
+<img class="avatar" src="${users[user].avatar || ''}">
+<b>${user}</b>
+<p>Подписчики: ${users[user].followers.length}</p>
+
+<button onclick="follow('${user}')">
+${users[user].followers.includes(currentUser)?"Отписаться":"Подписаться"}
+</button>
+
+<h4>Посты:</h4>
+
+${userPosts.map(p=>`
+<div class="card">
+<p>${p.text}</p>
+${p.image ? `<img src="${p.image}" class="post-img">` : ""}
+</div>
+`).join("")}
+
+</div>
+`;
+
+show("profile");
+}
+
+/* SEARCH */
+
+function searchUsers(){
+let q = searchInput.value.toLowerCase();
+searchResult.innerHTML="";
+
+Object.keys(users).forEach(u=>{
+if(u.includes(q)){
+searchResult.innerHTML+=`
+<p>
+${u}
+<button onclick="openProfile('${u}')">Открыть</button>
+</p>`;
+}
+});
+}
+
+/* RENDER */
+
+function render(){
+
+profileInfo.innerHTML=`
+<img class="avatar" src="${users[currentUser].avatar || ''}">
+<b>${currentUser}</b>
+`;
+
+let container = document.getElementById("posts");
+container.innerHTML="";
+
+posts.slice().reverse().forEach((p,i)=>{
+let index = posts.length-1-i;
+
+container.innerHTML+=`
+<div class="card">
+
+<div class="row">
+<img class="avatar" src="${users[p.user].avatar || ''}" onclick="openProfile('${p.user}')">
+<b onclick="openProfile('${p.user}')">${p.user}</b>
+</div>
+
+<p>${p.text}</p>
+
+${p.image ? `<img src="${p.image}" class="post-img">` : ""}
+
+<button onclick="likePost(${index})">❤️ ${p.likes}</button>
+<button onclick="dislikePost(${index})">👎 ${p.dislikes}</button>
+
+${p.user === currentUser ? `<button onclick="deletePost(${index})">🗑</button>` : ""}
+
+<hr>
+
+<input id="c${index}" placeholder="Комментарий...">
+<button onclick="addComment(${index})">Отправить</button>
+
+${p.comments.map(c=>`
+<p><b>${c.user}:</b> ${c.text}</p>
+`).join("")}
+
+</div>
+`;
+});
+}
+
+function show(id){
+["feed","search","profile"].forEach(x=>{
+document.getElementById(x).classList.add("hidden");
+});
+document.getElementById(id).classList.remove("hidden");
+}
+
+function msg(t){document.getElementById("msg").innerText=t;}
+
+</script>
+
+</body>
+</html>
